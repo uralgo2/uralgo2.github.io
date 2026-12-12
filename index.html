@@ -163,10 +163,15 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
 
   const STORAGE_KEY = 'qcards_v1';
   const LEVELS = [
-    0, 10*60*1000, 60*60*1000, 4*60*60*1000,
-    24*60*60*1000, 3*24*60*60*1000, 7*24*60*60*1000, 30*24*60*60*1000
-  ];
+    0,
+    5*60*1000,        // уровень 1 — 5 минут
+    20*60*1000,       // уровень 2 — 20 минут
+    60*60*1000,       // уровень 3 — 1 час
+    3*60*60*1000,     // уровень 4 — 3 часа
+    8*60*60*1000      // уровень 5 — 8 часов, и дальше всегда 8 часов
+];
   const REVIEW_INTERVAL = 3;
+  const REVIEWS_PER_CYCLE = 3;
 
   const DEFAULT_QUESTIONS = [
     { q: "1. Язык как система", a: "Язык — это социально обработанная, исторически изменчивая знаковая система, служащая основным средством общения. Он обладает полифункциональностью (коммуникативная, познавательная, аккумулятивная, эмоциональная, волюнтативная) и уровневой структурой, где элементы (фонемы, морфемы, слова) находятся в парадигматических, синтагматических и иерархических связях, образуя целостность." },
@@ -439,12 +444,15 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
       if (learned) markLearned(item.q.id); else markLearning(item.q.id);
       state.learnCounter++;
       if (state.learnCounter >= REVIEW_INTERVAL){
-        const r = pickDueReview();
-        if (r){
-          state.learnQueue.splice(state.learnIndex + 1, 0, r);
-          state.learnCounter = 0;
-        }
-      }
+  let added = 0;
+  while (added < REVIEWS_PER_CYCLE){
+    const r = pickDueReview();
+    if (!r) break;
+    state.learnQueue.splice(state.learnIndex + 1 + added, 0, r);
+    added++;
+  }
+  if (added > 0) state.learnCounter = 0;
+}
     } else {
       if (learned) reviewCorrect(item.q.id); else reviewWrong(item.q.id);
     }
