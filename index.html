@@ -1,16 +1,721 @@
 <!DOCTYPE html>
 <html lang="ru">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.15.3/ace.min.js" integrity="sha512-qz0ztkhkjaI/0GtyBQTsqh8jPxXwZB54vrZpujzzQ9aoi+LYO4V9ybmylrASlvFUIjXI+A9dBgNtMZ44xJieMg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <title>Vite + Svelte + TS</title>
-    <script type="module" crossorigin src="/assets/index-a8094e24.js"></script>
-    <link rel="stylesheet" href="/assets/index-148a4f88.css">
-  </head>
-  <body>
-    <div id="app"></div>
-    
-  </body>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Карточки — 50 вопросов</title>
+<style>
+:root{
+  --bg:#f5f7fb; --surface:#fff; --surface-2:#eef1f7; --text:#1a2233;
+  --text-2:#5a6479; --border:#dce1ec; --primary:#3b6cf6; --primary-h:#2f5ae0;
+  --success:#16a34a; --danger:#dc2626; --shadow:0 4px 20px rgba(20,30,60,.08);
+  --radius:16px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0f1419; --surface:#1a2028; --surface-2:#232a34; --text:#e8ecf3;
+    --text-2:#9aa5b6; --border:#2f3846; --primary:#5b82f8; --primary-h:#6f92ff;
+    --success:#22c55e; --danger:#ef4444; --shadow:0 4px 20px rgba(0,0,0,.3);
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg);color:var(--text);min-height:100vh;line-height:1.5;padding-bottom:40px}
+.app{max-width:900px;margin:0 auto;padding:16px}
+header{margin-bottom:20px}
+h1{font-size:22px;font-weight:700;margin-bottom:4px}
+.subtitle{color:var(--text-2);font-size:14px}
+nav{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap;background:var(--surface);
+  padding:6px;border-radius:12px;box-shadow:var(--shadow)}
+nav button{flex:1;min-width:100px;padding:10px 14px;border:none;background:transparent;
+  color:var(--text-2);border-radius:8px;cursor:pointer;font-size:14px;font-weight:500;transition:all .15s}
+nav button:hover{background:var(--surface-2);color:var(--text)}
+nav button.active{background:var(--primary);color:#fff}
+.stats{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.stat{flex:1;min-width:100px;background:var(--surface);padding:12px 16px;border-radius:12px;box-shadow:var(--shadow)}
+.stat-label{font-size:12px;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px}
+.stat-value{font-size:24px;font-weight:700;margin-top:4px}
+.view{display:none}
+.view.active{display:block}
+.card-container{perspective:1500px;position:relative;min-height:380px;margin-bottom:20px}
+.card{position:absolute;inset:0;transform-style:preserve-3d;
+  transition:transform .6s cubic-bezier(.4,0,.2,1);cursor:pointer}
+.card.flipped{transform:rotateY(180deg)}
+.card-face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);
+  padding:28px;overflow-y:auto;display:flex;flex-direction:column}
+.card-back{transform:rotateY(180deg)}
+.card-label{font-size:12px;color:var(--text-2);text-transform:uppercase;letter-spacing:.8px;
+  margin-bottom:12px;font-weight:600}
+.card-text{font-size:19px;font-weight:600;white-space:pre-wrap}
+.card-back .card-text{font-size:15px;font-weight:400;line-height:1.6}
+.card-back-question{font-size:13px;color:var(--text-2);margin-bottom:12px;
+  padding-bottom:12px;border-bottom:1px solid var(--border);line-height:1.4;font-weight:600}
+.flip-hint{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);
+  font-size:12px;color:var(--text-2);pointer-events:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:12px 20px;border-radius:10px;border:none;font-size:15px;font-weight:600;
+  cursor:pointer;transition:all .15s;font-family:inherit}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover:not(:disabled){background:var(--primary-h)}
+.btn-success{background:var(--success);color:#fff}
+.btn-danger{background:var(--danger);color:#fff}
+.btn-ghost{background:var(--surface-2);color:var(--text)}
+.btn-ghost:hover:not(:disabled){background:var(--border)}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions .btn{flex:1;min-width:140px}
+.empty-state{background:var(--surface);border-radius:var(--radius);padding:40px 24px;
+  text-align:center;color:var(--text-2);box-shadow:var(--shadow)}
+.empty-state h2{color:var(--text);margin-bottom:8px;font-size:18px}
+.empty-state p{margin-bottom:16px}
+.import-section{margin-bottom:24px}
+textarea.import{width:100%;min-height:200px;padding:14px;border:1px solid var(--border);
+  border-radius:10px;font-family:ui-monospace,monospace;font-size:14px;
+  background:var(--surface);color:var(--text);resize:vertical;line-height:1.5}
+textarea.import:focus{outline:2px solid var(--primary);border-color:transparent}
+.hint{font-size:13px;color:var(--text-2);margin-bottom:10px;line-height:1.6}
+code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13px;font-family:ui-monospace,monospace}
+.tickets-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));
+  gap:10px;margin-bottom:20px}
+.ticket-tile{background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  padding:18px 12px;text-align:center;cursor:pointer;transition:all .15s;font-weight:600}
+.ticket-tile:hover{border-color:var(--primary);transform:translateY(-2px);box-shadow:var(--shadow)}
+.ticket-num{font-size:20px;margin-bottom:4px}
+.ticket-sub{font-size:12px;color:var(--text-2);font-weight:400}
+.ticket-question-list{display:flex;flex-direction:column;gap:16px;margin-bottom:20px}
+.q-card{background:var(--surface);border-radius:12px;box-shadow:var(--shadow);padding:20px;cursor:pointer;transition:all .2s}
+.q-label{font-size:12px;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;
+  margin-bottom:8px;font-weight:600}
+.q-text{font-size:16px;font-weight:600;white-space:pre-wrap}
+.a-text{display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--border);
+  font-size:15px;line-height:1.6;white-space:pre-wrap}
+.q-card.revealed .a-text{display:block}
+.reveal-hint{font-size:12px;color:var(--text-2);margin-top:10px}
+.q-card.revealed .reveal-hint{display:none}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.spacer{flex:1}
+@media (max-width:600px){
+  h1{font-size:20px}
+  nav button{min-width:80px;font-size:13px;padding:8px 10px}
+  .stat-value{font-size:20px}
+  .card-text{font-size:17px}
+  .card-back .card-text{font-size:14px;line-height:1.55}
+  .card-face{padding:20px}
+  .card-container{min-height:340px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Карточки — 50 вопросов</h1>
+    <p class="subtitle">Интервальное повторение · прогресс сохраняется</p>
+  </header>
+  <nav id="nav">
+    <button data-view="learn" class="active">Учить</button>
+    <button data-view="review">Повторение</button>
+    <button data-view="exam3">Билет 3</button>
+    <button data-view="exam25">25 билетов</button>
+    <button data-view="settings">Настройки</button>
+  </nav>
+  <div class="stats" id="stats"></div>
+
+  <main>
+    <section class="view active" id="view-learn"><div id="learn-content"></div></section>
+    <section class="view" id="view-review"><div id="review-content"></div></section>
+    <section class="view" id="view-exam3">
+      <div class="row">
+        <button class="btn btn-primary" onclick="newExam3()">Новый билет</button>
+        <button class="btn btn-ghost" onclick="revealAllExam3()">Показать все</button>
+      </div>
+      <div id="exam3-content"></div>
+    </section>
+    <section class="view" id="view-exam25"><div id="exam25-content"></div></section>
+    <section class="view" id="view-settings">
+      <div class="import-section">
+        <h2 style="margin-bottom:10px;font-size:18px">Импорт вопросов</h2>
+        <p class="hint">Формат: <code>вопрос || ответ</code> — по одному на строку. Импорт заменяет все текущие вопросы. Числа в начале строки («1. », «1) ») отбрасываются.</p>
+        <textarea class="import" id="import-text" placeholder="Что такое фотосинтез? || Процесс преобразования световой энергии..."></textarea>
+        <div class="row" style="margin-top:12px">
+          <button class="btn btn-primary" onclick="doImport()">Импортировать</button>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost" onclick="exportJSON()">Экспорт JSON</button>
+          <button class="btn btn-ghost" onclick="clearAll()">Удалить всё</button>
+        </div>
+      </div>
+      <div class="import-section">
+        <h2 style="margin-bottom:10px;font-size:18px">Данные</h2>
+        <p class="hint">Всего вопросов: <b id="total-q">0</b>. Прогресс хранится в браузере (localStorage). Для переноса на другое устройство — экспорт/импорт JSON.</p>
+        <button class="btn btn-ghost" onclick="resetProgress()">Сбросить прогресс</button>
+      </div>
+      <div class="import-section">
+        <h2 style="margin-bottom:10px;font-size:18px">Горячие клавиши</h2>
+        <p class="hint">На ПК: <code>Space</code> / <code>Enter</code> — перевернуть карточку, <code>1</code> — «Ещё учить / Забыл», <code>2</code> — «Выучил / Помню».</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  const STORAGE_KEY = 'qcards_v1';
+  const LEVELS = [
+    0, 10*60*1000, 60*60*1000, 4*60*60*1000,
+    24*60*60*1000, 3*24*60*60*1000, 7*24*60*60*1000, 30*24*60*60*1000
+  ];
+  const REVIEW_INTERVAL = 3;
+
+  const DEFAULT_QUESTIONS = [
+    { q: "1. Язык как система", a: "Язык — это социально обработанная, исторически изменчивая знаковая система, служащая основным средством общения. Он обладает полифункциональностью (коммуникативная, познавательная, аккумулятивная, эмоциональная, волюнтативная) и уровневой структурой, где элементы (фонемы, морфемы, слова) находятся в парадигматических, синтагматических и иерархических связях, образуя целостность." },
+    { q: "2. Функции языка", a: "Главной является коммуникативная функция (служение средством общения). К базовым также относятся познавательная/когнитивная (формирование и выражение мысли), аккумулятивная (накопление и передача опыта), эмоциональная (выражение чувств) и функция воздействия/волюнтативная (побуждение к действию)." },
+    { q: "3. Язык и сопредельные с ним понятия (типы языковых единиц)", a: "Язык состоит из единиц, образующих уровневую систему: фонема (звуковая единица), морфема (минимальная значимая часть слова), слово (основная единица номинации), словосочетание, предложение (основная единица коммуникации) и текст (высшая знаковая единица)." },
+    { q: "4. Территориальные и социальные диалекты", a: "Территориальный диалект — разновидность языка людей, проживающих на определенной территории, отличается фонетикой, лексикой и грамматикой. Социальный диалект (жаргон, арго) — речь социальных или профессиональных групп, отличающаяся специфической лексикой и фразеологией с целью языкового обособления." },
+    { q: "5. Уровневая структура языка", a: "Язык имеет многоуровневую структуру: фонетический (звуки, фонемы), морфемный (морфемы), лексический (слова и фразеологизмы), морфологический (формы и классы слов) и синтаксический (словосочетания и предложения)." },
+    { q: "6. Структура речевой коммуникации (достоинства и недостатки схемы)", a: "Классическая схема (Шеннона-Якобсона) включает: адресант, сообщение, канал связи, код, контекст, адресат. Достоинство: четко отражает базовые технические компоненты акта передачи информации. Недостаток: не учитывает психологические, социальные и ролевые характеристики участников, а также обратную связь." },
+    { q: "7. Речь и взаимопонимание (денотация и коннотация)", a: "Денотация — основное, общепризнанное лексическое значение слова (его отнесенность к предмету). Коннотация — вторичные, субъективные, эмоциональные и стилистические ассоциации, которые слово вызывает у носителей языка в зависимости от их жизненного опыта." },
+    { q: "8. Речь и взаимопонимание (полисемия и синонимия)", a: "Полисемия (многозначность) может привести к двусмысленности и нарушению взаимопонимания, если контекст неясен. Синонимия позволяет говорящему передавать тонкие оттенки смысла и свое субъективное отношение к предмету речи, выбирая функционально эквивалентные, но стилистически разные коды." },
+    { q: "9. Речь и взаимопонимание (статичность высказываний, смешение наблюдений и выводов)", a: "Статичность — ошибочное приписывание людям или явлениям постоянных, неизменных черт (ярлыков). Смешение наблюдений и выводов — подмена объективных фактов (того, что можно увидеть или услышать) субъективными оценками и интерпретациями, что часто ведет к конфликтам." },
+    { q: "10. Характеристика разговорной речи", a: "Разговорная речь функционирует в сфере неофициального бытового общения. Ее черты: спонтанность, непринужденность, эмоциональность, опора на внеязыковую ситуацию (жесты, мимика), использование разговорной и просторечной лексики, упрощенный синтаксис (короткие предложения, эллипсисы)." },
+    { q: "11. Фатическая и информативная речь", a: "Фатическая речь направлена на установление и поддержание контакта, обмен эмоциями (например, светская беседа). Информативная речь нацелена на точную передачу сведений, совместное решение задач или уточнение понимания, требует взвешенного подбора слов." },
+    { q: "12. Постулаты П. Грайса", a: "Основаны на принципе кооперации и включают 4 максимы: Количество (давать ровно столько информации, сколько нужно), Качество (говорить правду, иметь основания), Отношение (быть релевантным, не отклоняться от темы), Способ (быть ясным, кратким и организованным)." },
+    { q: "13. Роль слушающего", a: "Слушающий — активный участник, чья обратная связь влияет на говорящего. Выделяют нерефлексивное слушание (внимательное молчание), рефлексивное/активное (уточнение, перефразирование, резюмирование) и эмпатическое (понимание и отражение чувств собеседника)." },
+    { q: "14. Язык как средство подтверждения социального статуса", a: "Социальный статус подтверждается через выбор форм обращения (ты/вы, господин/товарищ), использование профессионализмов или жаргонизмов, имитацию произношения определенной группы, а также выбор высокого или сниженного стиля речи." },
+    { q: "15. Основания классификации речи", a: "Речь классифицируется по форме существования (устная и письменная), по количеству участников (диалог и монолог), по сфере функционирования (функциональные стили) и по цели высказывания (функционально-смысловые типы: описание, повествование, рассуждение)." },
+    { q: "16. Устная и письменная речь", a: "Устная речь первична, звучащая, спонтанная, опирается на интонацию и невербалику, требует мгновенной реакции. Письменная речь вторична, графически закреплена, подготовлена, допускает редактирование, строго нормирована и использует сложный синтаксис." },
+    { q: "17. Диалог и монолог", a: "Диалог — разговор двух или более лиц, обмен репликами, первичная и естественная форма коммуникации. Монолог — развернутое высказывание одного лица, может быть подготовленным (лекция) или спонтанным, требует особой логической связности и удержания внимания аудитории." },
+    { q: "18. Функционально-смысловые типы речи", a: "Описание — перечисление признаков предмета (статика). Повествование — передача последовательности событий и действий (динамика). Рассуждение — изложение, разъяснение и логическое подтверждение мысли (тезис, аргументы, вывод)." },
+    { q: "19. Общая характеристика функциональных стилей СРЛЯ", a: "Это исторически сложившиеся подсистемы литературного языка, обслуживающие определенные сферы общественной деятельности. Каждый стиль имеет свои типовые жанры, задачи общения и закрепленный набор языковых средств (научный, официально-деловой, публицистический, художественный, разговорный)." },
+    { q: "20. Научный стиль и его языковые особенности", a: "Обслуживает сферу науки. Черты: точность, абстрактность, логичность, объективность, отсутствие эмоций. Языковые средства: терминология, научная фразеология, отглагольные существительные, пассивные конструкции, сложные синтаксические связи, графическая информация (схемы, таблицы)." },
+    { q: "21. Публицистический стиль речи", a: "Обслуживает сферу СМИ и общественно-политическую деятельность. Цель: воздействие и убеждение. Черты: сочетание книжного стандарта и эмоциональной экспрессии, оценочность. Язык: общественно-политическая лексика, риторические вопросы, тропы, прецедентные тексты." },
+    { q: "22. Официально-деловой стиль", a: "Обслуживает сферу законодательства и делопроизводства. Черты: точность, стандартизация (клише, трафареты), долженствующе-предписывающий характер, безличность. Язык: терминология, канцеляризмы, отглагольные существительные, сложные предлоги, прямая структура предложений." },
+    { q: "23. Художественный стиль речи", a: "Обслуживает сферу литературы. Функция: образно-эстетическая. Языковые особенности: использование всех ресурсов языка, многозначность слов, тропы и фигуры речи, индивидуальное авторское словоупотребление, создание речевых характеристик персонажей." },
+    { q: "24. Своеобразие разговорного стиля речи", a: "Обслуживает сферу повседневно-бытового общения. Черты: непринужденность, эмоциональность, ситуативность, отсутствие предварительного отбора средств. Язык: разговорная и просторечная лексика, оценочные суффиксы, неполные предложения, свободный порядок слов." },
+    { q: "25. Понятие искусства красноречия", a: "Это искусство построения и произнесения публичной, воздействующей и убеждающей речи, обращенной к широкой аудитории с целью изменить ее взгляды, убеждения или побудить к действию. Риторика синтезирует в себе научное знание и творческое мастерство." },
+    { q: "26. Связь риторики с другими науками", a: "Риторика опирается на логику (законы доказательства и аргументации), психологию (механизмы восприятия и воздействия на аудиторию), этику (нормы речевого поведения), языкознание (богатство и нормы языка) и педагогику." },
+    { q: "27. Риторика: наука или искусство?", a: "Риторика является и наукой (изучает объективные законы построения убедительной речи, теорию коммуникации), и искусством (требует творческого мастерства, интуиции, навыков владения словом и психологией аудитории)." },
+    { q: "28. Основные законы риторики", a: "К ним относятся логические законы (тождества, непротиворечия, исключенного третьего, достаточного основания) и риторические принципы: последовательность, приоритет главного, отсутствие неоправданных повторов, уместность средств и логическая перспектива речи." },
+    { q: "29. Композиция и структура выступления", a: "Классическая трехчастная структура: вступление (привлечение внимания, формулировка тезиса), основная часть (аргументация, развитие мысли), заключение (обобщение, выводы, призыв). Важны принципы усиления аргументов и логической связности частей." },
+    { q: "30. Информационное обеспечение выступления", a: "Процесс сбора и систематизации фактов, цифр, примеров и цитат. Информация должна быть достоверной, актуальной и понятной аудитории; цифры следует округлять или сравнивать, а цитаты — проверять и точно атрибутировать." },
+    { q: "31. Контакт с аудиторией", a: "Психологическая и коммуникативная связь оратора со слушателями. Контактоустанавливающие действия: обращение, приветствие, комплимент, использование метатекста (речи о структуре самой речи), диалогизация монолога (вопросно-ответный ход, риторические вопросы)." },
+    { q: "32. Выбор языковых средств как способ усиления понимания", a: "Использование нейтральной, общепонятной лексики, избегание излишней терминологии и сложных синтаксических конструкций (причастных оборотов, отглагольных существительных). Важны логические связки, четкая дикция и интонационное выделение главного." },
+    { q: "33. Основные логические законы", a: "Закон тождества (мысль должна оставаться неизменной), закон непротиворечия (два противоположных суждения не могут быть истинны одновременно), закон исключенного третьего (одно из двух противоречащих суждений истинно), закон достаточного основания (всякая истинная мысль должна быть обоснована)." },
+    { q: "34. Этика публичного выступления", a: "Доброжелательность, уважение к аудитории и оппоненту, отсутствие агрессии и демагогии. Критика должна быть направлена на идеи, а не на личность. Недопустимо искажать факты, приписывать оппоненту то, чего он не говорил, и использовать манипулятивные приемы." },
+    { q: "35. Эстетические качества речи. Разновидности тропов", a: "Выразительность достигается через тропы — слова и выражения в переносном значении: метафора (скрытое сравнение), эпитет (образное определение), олицетворение (перенос свойств человека на предметы), гипербола (преувеличение), сравнение (сопоставление двух предметов)." },
+    { q: "36. Эстетические качества речи. Типология фигур речи", a: "Фигуры — особые синтаксические конструкции для усиления выразительности: антитеза (противопоставление), градация (нарастание или убывание смысла), риторический вопрос (утверждение в форме вопроса), повтор (анафора, эпифора), синтаксический параллелизм." },
+    { q: "37. Виды спора", a: "Дискуссия — конструктивный спор, цель которого — поиск истины или компромисса путем всестороннего анализа проблемы. Полемика — состязательный спор, цель которого — утвердить свою позицию и опровергнуть доводы противника, часто с использованием психологических и тактических приемов." },
+    { q: "38. Стратегия и тактика спора", a: "Стратегия — общий план ведения спора, подбор основных и резервных аргументов, определение линии поведения. Тактика — конкретные приемы и маневры на отдельных этапах спора (корректность, условное принятие доводов, захват инициативы, контроль над аргументами)." },
+    { q: "39. Теория аргументации", a: "Логико-коммуникативный процесс обоснования позиции. Структура: тезис (что доказываем), аргументы (доводы, факты), демонстрация (логическая связь). Основные виды: доказательство (прямое/косвенное), опровержение (критика тезиса, аргументов или демонстрации) и подтверждение." },
+    { q: "40. Намеренные уловки в споре", a: "Логические уловки (софизмы): подмена тезиса, «довод к человеку», круг в доказательстве, мнимое следование. Психологические и организационные уловки: приманка, самовосхваление, досказывание за оппонента, гибкая терминология, симуляция непонимания, «брать горлом» (перебивание)." },
+    { q: "41. Понятие языковой нормы. Основные признаки норм", a: "Языковая норма — это исторически сложившиеся, общепринятые и обязательные правила использования речевых средств (произношения, грамматики, лексики). Признаки: относительная устойчивость, распространенность, общеупотребительность, общеобязательность и соответствие системе языка." },
+    { q: "42. Разновидности норм", a: "Орфоэпические (произношение и ударение), лексические (словоупотребление), морфологические (образование форм слов), синтаксические (построение предложений), стилистические (уместность средств в определенном стиле), орфографические и пунктуационные (правописание)." },
+    { q: "43. Основные типы словарей", a: "Толковые (значение слов), орфоэпические (произношение и ударение), орфографические (правописание), этимологические (происхождение), словари синонимов, антонимов, омонимов, паронимов, фразеологические, иностранных слов, грамматических трудностей." },
+    { q: "44. Орфоэпические нормы русского языка", a: "Нормы литературного произношения: обязательное оглушение звонких на конце слова, озвончение глухих перед звонкими, специфика произношения сочетаний согласных ([чн], [шн], [сч]), а также правила произношения заимствованных слов (сохранение или редукция [о], твердость/мягкость согласных перед [э])." },
+    { q: "45. Акцентологические нормы русского языка", a: "Нормы постановки ударения. Особенности русского ударения: силовое, разноместное (может падать на любой слог) и подвижное (может перемещаться при изменении формы слова). Существует вариантность ударений (равноправные, допустимые, устаревающие)." },
+    { q: "46. Лексические нормы русского языка", a: "Правила употребления слов в точном соответствии с их лексическим значением. Включают избегание смешения паронимов и омонимов, соблюдение лексической сочетаемости, уместное использование заимствований, профессионализмов и просторечий, борьбу с речевой избыточностью и словами-паразитами." },
+    { q: "47. Морфологические нормы русского языка", a: "Правила образования и употребления грамматических форм: род несклоняемых существительных (кофе, меню), варианты окончаний существительных мн.ч. (договоры/договора), образование степеней сравнения прилагательных, формы глаголов, склонение числительных, употребление местоимений." },
+    { q: "48. Синтаксические нормы русского языка", a: "Правила построения словосочетаний и предложений: согласование подлежащего и сказуемого, правильное управление (падежи с предлогами), прямой порядок слов, корректное использование причастных и деепричастных оборотов, построение сложных предложений и однородных членов." },
+    { q: "49. Стилистические нормы русского языка", a: "Правила уместного использования языковых средств в зависимости от функционального стиля и ситуации общения. Включают избегание стилевой смешанности (разностильности), соблюдение точности, логичности и экспрессивности, свойственных конкретному стилю (научному, деловому и т.д.)." },
+    { q: "50. Нормы правописания", a: "Орфографические (слитное, раздельное, дефисное написание, прописные буквы, н/нн) и пунктуационные (знаки препинания для выделения смысловых отрезков) нормы, закрепленные в академических сводах правил и государственных стандартах (ГОстах), обеспечивающие единообразие письменной речи." }
+  ];
+
+  const state = {
+    questions: [],
+    progress: {},
+    defaultsLoaded: false,
+    currentView: 'learn',
+    learnQueue: [], learnIndex: 0, learnFlipped: false, learnCounter: 0,
+    reviewQueue: [], reviewIndex: 0, reviewFlipped: false, reviewForce: false,
+    exam3: null,
+    exam25: null
+  };
+
+  function load(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw){
+        const d = JSON.parse(raw);
+        state.questions = d.questions || [];
+        state.progress = d.progress || {};
+        state.defaultsLoaded = !!d.defaults_loaded;
+      }
+    }catch(e){ console.error(e); }
+    if (!state.defaultsLoaded && state.questions.length === 0){
+      const t = Date.now();
+      state.questions = DEFAULT_QUESTIONS.map((x, i) => ({
+        id: 'q_'+t+'_'+i, q: x.q, a: x.a
+      }));
+      state.defaultsLoaded = true;
+      save();
+    }
+    state.questions.forEach(q => ensureProgress(q.id));
+  }
+  function save(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      questions: state.questions,
+      progress: state.progress,
+      defaults_loaded: !!state.defaultsLoaded
+    }));
+  }
+  function ensureProgress(id){
+    if (!state.progress[id]){
+      state.progress[id] = {level:0,nextReview:0,lastSeen:0,reps:0,wrong:0};
+    }
+    return state.progress[id];
+  }
+
+  const now = () => Date.now();
+  function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function questionNumber(q){
+    const m = q && q.q ? q.q.match(/^\s*(\d+)/) : null;
+    return m ? parseInt(m[1], 10) : 9999;
+  }
+
+  function markLearned(id){
+    const p = ensureProgress(id);
+    p.level = Math.max(1, p.level);
+    p.reps++; p.lastSeen = now();
+    p.nextReview = now() + LEVELS[p.level];
+    save();
+  }
+  function markLearning(id){
+    const p = ensureProgress(id);
+    p.level = 0; p.wrong++; p.lastSeen = now(); p.nextReview = 0;
+    save();
+  }
+  function reviewCorrect(id){
+    const p = ensureProgress(id);
+    p.level = Math.min(p.level + 1, LEVELS.length - 1);
+    p.reps++; p.lastSeen = now();
+    p.nextReview = now() + LEVELS[p.level];
+    save();
+  }
+  function reviewWrong(id){
+    const p = ensureProgress(id);
+    p.level = 1; p.wrong++; p.lastSeen = now();
+    p.nextReview = now() + LEVELS[1];
+    save();
+  }
+
+  function computeStats(){
+    const total = state.questions.length;
+    let learned = 0, due = 0, newCount = 0;
+    state.questions.forEach(q => {
+      const p = ensureProgress(q.id);
+      if (p.level > 0) learned++;
+      if (p.level > 0 && p.nextReview <= now()) due++;
+      if (p.level === 0) newCount++;
+    });
+    return { total, learned, due, newCount };
+  }
+  function renderStats(){
+    const s = computeStats();
+    document.getElementById('stats').innerHTML =
+      '<div class="stat"><div class="stat-label">Всего</div><div class="stat-value">'+s.total+'</div></div>' +
+      '<div class="stat"><div class="stat-label">Выучено</div><div class="stat-value">'+s.learned+'</div></div>' +
+      '<div class="stat"><div class="stat-label">К повторению</div><div class="stat-value">'+s.due+'</div></div>' +
+      '<div class="stat"><div class="stat-label">Новых</div><div class="stat-value">'+s.newCount+'</div></div>';
+    const el = document.getElementById('total-q');
+    if (el) el.textContent = s.total;
+  }
+
+  function switchView(name){
+    state.currentView = name;
+    document.querySelectorAll('nav button').forEach(b =>
+      b.classList.toggle('active', b.dataset.view === name));
+    document.querySelectorAll('.view').forEach(v =>
+      v.classList.toggle('active', v.id === 'view-' + name));
+    if (name === 'learn') renderLearn();
+    else if (name === 'review') renderReview();
+    else if (name === 'exam3') renderExam3();
+    else if (name === 'exam25') renderExam25();
+    renderStats();
+  }
+
+  // ---------- LEARN ----------
+  function buildLearnQueue(){
+    const news = state.questions.filter(q => ensureProgress(q.id).level === 0);
+    news.sort((a, b) => questionNumber(a) - questionNumber(b));
+    return news.map(q => ({type:'new', q}));
+  }
+  function pickDueReview(){
+    const inQueue = new Set(state.learnQueue.map(x => x.q.id));
+    const due = state.questions.filter(q => {
+      const p = ensureProgress(q.id);
+      return p.level > 0 && p.nextReview <= now() && !inQueue.has(q.id);
+    });
+    if (due.length === 0) return null;
+    due.sort((a,b) => ensureProgress(a.id).nextReview - ensureProgress(b.id).nextReview);
+    return {type:'review', q: due[0]};
+  }
+  function renderLearn(){
+    const el = document.getElementById('learn-content');
+    if (state.questions.length === 0){
+      el.innerHTML = '<div class="empty-state"><h2>Нет вопросов</h2>' +
+        '<p>Перейдите в «Настройки» и вставьте вопросы в формате <code>вопрос || ответ</code>.</p>' +
+        '<button class="btn btn-primary" onclick="switchView(\'settings\')">Настройки</button></div>';
+      return;
+    }
+    if (state.learnQueue.length === 0){
+      state.learnQueue = buildLearnQueue();
+      state.learnIndex = 0;
+      state.learnFlipped = false;
+      state.learnCounter = 0;
+    }
+    if (state.learnIndex >= state.learnQueue.length){
+      const s = computeStats();
+      const dueRemaining = s.due;
+      if (s.newCount > 0){
+        el.innerHTML = '<div class="empty-state"><h2>Сессия завершена</h2>' +
+          '<p>Осталось новых: '+s.newCount+' (пропущенные). Начните заново.</p>' +
+          '<div class="actions" style="justify-content:center">' +
+          '<button class="btn btn-primary" onclick="restartLearn()">Начать заново</button></div></div>';
+      } else if (dueRemaining > 0){
+        el.innerHTML = '<div class="empty-state"><h2>Новые вопросы изучены</h2>' +
+          '<p>Осталось к повторению: '+dueRemaining+'.</p>' +
+          '<div class="actions" style="justify-content:center;flex-wrap:wrap">' +
+          '<button class="btn btn-primary" onclick="startImmediateReview()">Перейти к повторению</button>' +
+          '<button class="btn btn-ghost" onclick="switchView(\'review\')">Вкладка «Повторение»</button></div></div>';
+      } else {
+        el.innerHTML = '<div class="empty-state"><h2>Всё изучено 🎉</h2>' +
+          '<p>Все '+s.total+' вопросов выучены и повторены.</p>' +
+          '<div class="actions" style="justify-content:center">' +
+          '<button class="btn btn-ghost" onclick="switchView(\'exam3\')">Проверить себя</button></div></div>';
+      }
+      return;
+    }
+    const item = state.learnQueue[state.learnIndex];
+    const q = item.q;
+    const isReview = item.type === 'review';
+    const s = computeStats();
+    const inQueueNew = state.learnQueue.slice(state.learnIndex).filter(x => x.type === 'new').length;
+    const labelFront = isReview ? 'Вопрос на повторение' : 'Вопрос';
+    el.innerHTML =
+      '<div class="row"><span style="font-size:14px;color:var(--text-2)">' +
+      (isReview ? '🔁 повторение' : 'новых: '+s.newCount+' · в очереди: '+inQueueNew) +
+      '</span><span class="spacer"></span>' +
+      '<button class="btn btn-ghost" onclick="skipLearn()">Пропустить</button></div>' +
+      '<div class="card-container"><div class="card '+(state.learnFlipped?'flipped':'')+'" id="learn-card" onclick="flipLearn()">' +
+      '<div class="card-face card-front"><div class="card-label">'+labelFront+'</div>' +
+      '<div class="card-text">'+escapeHtml(q.q)+'</div>' +
+      '<div class="flip-hint">Нажмите, чтобы показать ответ</div></div>' +
+      '<div class="card-face card-back"><div class="card-label">Ответ</div>' +
+      '<div class="card-back-question">'+escapeHtml(q.q)+'</div>' +
+      '<div class="card-text">'+escapeHtml(q.a)+'</div></div></div></div>' +
+      '<div class="actions" id="learn-actions">' +
+      (state.learnFlipped
+        ? (isReview
+            ? '<button class="btn btn-danger" onclick="learnAnswer(false)">Забыл</button>' +
+              '<button class="btn btn-success" onclick="learnAnswer(true)">Помню ✓</button>'
+            : '<button class="btn btn-danger" onclick="learnAnswer(false)">Ещё учить</button>' +
+              '<button class="btn btn-success" onclick="learnAnswer(true)">Выучил ✓</button>')
+        : '<button class="btn btn-primary" onclick="flipLearn()">Показать ответ</button>') +
+      '</div>';
+  }
+  function flipLearn(){
+    state.learnFlipped = !state.learnFlipped;
+    const c = document.getElementById('learn-card');
+    if (c) c.classList.toggle('flipped', state.learnFlipped);
+    const a = document.getElementById('learn-actions');
+    if (a){
+      const item = state.learnQueue[state.learnIndex];
+      const isReview = item && item.type === 'review';
+      a.innerHTML = state.learnFlipped
+        ? (isReview
+            ? '<button class="btn btn-danger" onclick="learnAnswer(false)">Забыл</button>' +
+              '<button class="btn btn-success" onclick="learnAnswer(true)">Помню ✓</button>'
+            : '<button class="btn btn-danger" onclick="learnAnswer(false)">Ещё учить</button>' +
+              '<button class="btn btn-success" onclick="learnAnswer(true)">Выучил ✓</button>')
+        : '<button class="btn btn-primary" onclick="flipLearn()">Показать ответ</button>';
+    }
+  }
+  function learnAnswer(learned){
+    const item = state.learnQueue[state.learnIndex];
+    if (!item) return;
+    if (item.type === 'new'){
+      if (learned) markLearned(item.q.id); else markLearning(item.q.id);
+      state.learnCounter++;
+      if (state.learnCounter >= REVIEW_INTERVAL){
+        const r = pickDueReview();
+        if (r){
+          state.learnQueue.splice(state.learnIndex + 1, 0, r);
+          state.learnCounter = 0;
+        }
+      }
+    } else {
+      if (learned) reviewCorrect(item.q.id); else reviewWrong(item.q.id);
+    }
+    state.learnIndex++;
+    state.learnFlipped = false;
+    renderStats();
+    renderLearn();
+  }
+  function skipLearn(){ state.learnIndex++; state.learnFlipped = false; renderLearn(); }
+  function restartLearn(){ state.learnQueue = []; state.learnIndex = 0; state.learnFlipped = false; state.learnCounter = 0; renderLearn(); }
+  function startImmediateReview(){
+    const learned = state.questions.filter(q => ensureProgress(q.id).level > 0);
+    shuffle(learned);
+    state.reviewQueue = learned;
+    state.reviewIndex = 0;
+    state.reviewFlipped = false;
+    state.reviewForce = true;
+    switchView('review');
+  }
+
+  // ---------- REVIEW ----------
+  function buildReviewQueue(){
+    const due = state.questions.filter(q => {
+      const p = ensureProgress(q.id);
+      return p.level > 0 && p.nextReview <= now();
+    });
+    due.sort((a,b) => ensureProgress(a.id).nextReview - ensureProgress(b.id).nextReview);
+    return due;
+  }
+  function renderReview(){
+    const el = document.getElementById('review-content');
+    if (state.questions.length === 0){
+      el.innerHTML = '<div class="empty-state"><p>Сначала добавьте вопросы в настройках.</p></div>';
+      return;
+    }
+    if (!state.reviewForce && state.reviewQueue.length === 0 && state.reviewIndex === 0){
+      state.reviewQueue = buildReviewQueue();
+    }
+    if (state.reviewIndex >= state.reviewQueue.length){
+      const s = computeStats();
+      el.innerHTML = '<div class="empty-state"><h2>Повторение завершено</h2>' +
+        '<p>Всего выучено: '+s.learned+' из '+s.total+'.</p>' +
+        '<div class="actions" style="justify-content:center;flex-wrap:wrap">' +
+        '<button class="btn btn-primary" onclick="startImmediateReview()">Повторить всё</button>' +
+        '<button class="btn btn-ghost" onclick="switchView(\'learn\')">Учить новые</button></div></div>';
+      return;
+    }
+    const q = state.reviewQueue[state.reviewIndex];
+    const p = ensureProgress(q.id);
+    const lvl = Math.min(p.level, LEVELS.length - 1);
+    el.innerHTML =
+      '<div class="row"><span style="font-size:14px;color:var(--text-2)">Повторение ' +
+      (state.reviewIndex+1)+' / '+state.reviewQueue.length+' · уровень '+lvl+'</span>' +
+      '<span class="spacer"></span>' +
+      '<button class="btn btn-ghost" onclick="startImmediateReview()">Все</button></div>' +
+      '<div class="card-container"><div class="card '+(state.reviewFlipped?'flipped':'')+'" id="review-card" onclick="flipReview()">' +
+      '<div class="card-face card-front"><div class="card-label">Вопрос</div>' +
+      '<div class="card-text">'+escapeHtml(q.q)+'</div>' +
+      '<div class="flip-hint">Нажмите, чтобы показать ответ</div></div>' +
+      '<div class="card-face card-back"><div class="card-label">Ответ</div>' +
+      '<div class="card-back-question">'+escapeHtml(q.q)+'</div>' +
+      '<div class="card-text">'+escapeHtml(q.a)+'</div></div></div></div>' +
+      '<div class="actions" id="review-actions">' +
+      (state.reviewFlipped
+        ? '<button class="btn btn-danger" onclick="reviewAnswer(false)">Забыл</button>' +
+          '<button class="btn btn-success" onclick="reviewAnswer(true)">Помню ✓</button>'
+        : '<button class="btn btn-primary" onclick="flipReview()">Показать ответ</button>') +
+      '</div>';
+  }
+  function flipReview(){
+    state.reviewFlipped = !state.reviewFlipped;
+    const c = document.getElementById('review-card');
+    if (c) c.classList.toggle('flipped', state.reviewFlipped);
+    const a = document.getElementById('review-actions');
+    if (a){
+      a.innerHTML = state.reviewFlipped
+        ? '<button class="btn btn-danger" onclick="reviewAnswer(false)">Забыл</button>' +
+          '<button class="btn btn-success" onclick="reviewAnswer(true)">Помню ✓</button>'
+        : '<button class="btn btn-primary" onclick="flipReview()">Показать ответ</button>';
+    }
+  }
+  function reviewAnswer(ok){
+    const q = state.reviewQueue[state.reviewIndex];
+    if (!q) return;
+    if (ok) reviewCorrect(q.id); else reviewWrong(q.id);
+    state.reviewIndex++;
+    state.reviewFlipped = false;
+    renderStats();
+    renderReview();
+  }
+
+  // ---------- EXAM 3 ----------
+  function newExam3(){
+    if (state.questions.length < 3){ alert('Нужно минимум 3 вопроса'); return; }
+    const s = shuffle([...state.questions]);
+    state.exam3 = s.slice(0, 3);
+    renderExam3();
+  }
+  function revealAllExam3(){
+    document.querySelectorAll('#exam3-content .q-card').forEach(c => c.classList.add('revealed'));
+  }
+  function renderExam3(){
+    const el = document.getElementById('exam3-content');
+    if (!state.exam3 || state.exam3.length === 0){
+      el.innerHTML = '<div class="empty-state"><p>Нажмите «Новый билет», чтобы получить 3 случайных вопроса.</p></div>';
+      return;
+    }
+    el.innerHTML = '<div class="ticket-question-list">' +
+      state.exam3.map((q,i) =>
+        '<div class="q-card" onclick="this.classList.toggle(\'revealed\')">' +
+        '<div class="q-label">Вопрос '+(i+1)+'</div>' +
+        '<div class="q-text">'+escapeHtml(q.q)+'</div>' +
+        '<div class="a-text">'+escapeHtml(q.a)+'</div>' +
+        '<div class="reveal-hint">Нажмите, чтобы показать ответ</div></div>'
+      ).join('') + '</div>';
+  }
+
+  // ---------- EXAM 25 ----------
+  function buildExam25(){
+    if (state.questions.length < 2){ alert('Нужно минимум 2 вопроса'); return; }
+    const s = shuffle([...state.questions]);
+    const tickets = [];
+    for (let i = 0; i < s.length; i += 2) tickets.push(s.slice(i, i+2));
+    state.exam25 = { tickets, current: null };
+    renderExam25();
+  }
+  function openTicket(i){ state.exam25.current = i; renderExam25(); }
+  function closeTicket(){ state.exam25.current = null; renderExam25(); }
+  function renderExam25(){
+    const el = document.getElementById('exam25-content');
+    if (!state.exam25){
+      el.innerHTML = '<div class="empty-state">' +
+        '<p>Все вопросы будут разложены на билеты по 2. Если вопросов нечётное число, последний билет будет с одним.</p>' +
+        '<button class="btn btn-primary" onclick="buildExam25()">Сгенерировать билеты</button></div>';
+      return;
+    }
+    if (state.exam25.current !== null){
+      const t = state.exam25.tickets[state.exam25.current];
+      el.innerHTML =
+        '<div style="margin-bottom:16px"><button class="btn btn-ghost" onclick="closeTicket()">← К списку</button></div>' +
+        '<h2 style="font-size:18px;margin-bottom:16px">Билет '+(state.exam25.current+1)+'</h2>' +
+        '<div class="ticket-question-list">' +
+        t.map((q,i) =>
+          '<div class="q-card" onclick="this.classList.toggle(\'revealed\')">' +
+          '<div class="q-label">Вопрос '+(i+1)+'</div>' +
+          '<div class="q-text">'+escapeHtml(q.q)+'</div>' +
+          '<div class="a-text">'+escapeHtml(q.a)+'</div>' +
+          '<div class="reveal-hint">Нажмите, чтобы показать ответ</div></div>'
+        ).join('') + '</div>';
+      return;
+    }
+    el.innerHTML =
+      '<div class="row"><span style="font-size:14px;color:var(--text-2)">' +
+      state.exam25.tickets.length+' билетов</span><span class="spacer"></span>' +
+      '<button class="btn btn-ghost" onclick="buildExam25()">Пересоздать</button></div>' +
+      '<div class="tickets-grid">' +
+      state.exam25.tickets.map((t,i) =>
+        '<div class="ticket-tile" onclick="openTicket('+i+')">' +
+        '<div class="ticket-num">'+(i+1)+'</div>' +
+        '<div class="ticket-sub">Билет</div></div>'
+      ).join('') + '</div>';
+  }
+
+  // ---------- import / export ----------
+  function doImport(){
+    const text = document.getElementById('import-text').value.trim();
+    if (!text){ alert('Вставьте текст'); return; }
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    const qs = []; const errs = [];
+    lines.forEach((line, i) => {
+      const idx = line.indexOf('||');
+      if (idx === -1){ errs.push('Строка '+(i+1)+': нет ||'); return; }
+      const q = line.slice(0, idx).trim();
+      const a = line.slice(idx+2).trim();
+      if (!q || !a){ errs.push('Строка '+(i+1)+': пусто'); return; }
+      qs.push({ id: 'q_'+Date.now()+'_'+i+'_'+Math.random().toString(36).slice(2,8), q, a });
+    });
+    if (errs.length && !confirm('Ошибки:\n'+errs.slice(0,5).join('\n')+(errs.length>5?'\n...':'')+'\n\nВсё равно импортировать '+qs.length+'?')) return;
+    if (!qs.length){ alert('Не найдено вопросов'); return; }
+    state.questions = qs;
+    state.progress = {};
+    state.defaultsLoaded = true;
+    qs.forEach(x => ensureProgress(x.id));
+    save();
+    resetSessions();
+    alert('Импортировано: '+qs.length);
+    switchView('learn');
+    renderAll();
+  }
+  function clearAll(){
+    if (!confirm('Удалить все вопросы и прогресс?')) return;
+    state.questions = []; state.progress = {};
+    state.defaultsLoaded = true;
+    save(); resetSessions(); renderAll(); switchView('settings');
+  }
+  function resetProgress(){
+    if (!confirm('Сбросить прогресс, оставив вопросы?')) return;
+    state.progress = {};
+    state.questions.forEach(q => ensureProgress(q.id));
+    save(); resetSessions(); renderAll();
+  }
+  function resetSessions(){
+    state.learnQueue = []; state.learnIndex = 0; state.learnFlipped = false; state.learnCounter = 0;
+    state.reviewQueue = []; state.reviewIndex = 0; state.reviewFlipped = false; state.reviewForce = false;
+    state.exam3 = null; state.exam25 = null;
+  }
+  function exportJSON(){
+    const data = JSON.stringify({ questions: state.questions, progress: state.progress }, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'qcards-' + new Date().toISOString().slice(0,10) + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // ---------- keyboard ----------
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) return;
+    const v = state.currentView;
+    if (v === 'learn'){
+      if ((e.code === 'Space' || e.code === 'Enter') && !state.learnFlipped){ e.preventDefault(); flipLearn(); }
+      else if (state.learnFlipped){
+        if (e.key === '1'){ e.preventDefault(); learnAnswer(false); }
+        else if (e.key === '2'){ e.preventDefault(); learnAnswer(true); }
+      }
+    } else if (v === 'review'){
+      if ((e.code === 'Space' || e.code === 'Enter') && !state.reviewFlipped){ e.preventDefault(); flipReview(); }
+      else if (state.reviewFlipped){
+        if (e.key === '1'){ e.preventDefault(); reviewAnswer(false); }
+        else if (e.key === '2'){ e.preventDefault(); reviewAnswer(true); }
+      }
+    }
+  });
+
+  document.querySelectorAll('nav button').forEach(b => {
+    b.addEventListener('click', () => switchView(b.dataset.view));
+  });
+
+  window.switchView = switchView;
+  window.flipLearn = flipLearn;
+  window.learnAnswer = learnAnswer;
+  window.skipLearn = skipLearn;
+  window.restartLearn = restartLearn;
+  window.startImmediateReview = startImmediateReview;
+  window.flipReview = flipReview;
+  window.reviewAnswer = reviewAnswer;
+  window.newExam3 = newExam3;
+  window.revealAllExam3 = revealAllExam3;
+  window.buildExam25 = buildExam25;
+  window.openTicket = openTicket;
+  window.closeTicket = closeTicket;
+  window.doImport = doImport;
+  window.clearAll = clearAll;
+  window.resetProgress = resetProgress;
+  window.exportJSON = exportJSON;
+
+  function renderAll(){
+    renderStats();
+    if (state.currentView === 'learn') renderLearn();
+    if (state.currentView === 'review') renderReview();
+    if (state.currentView === 'exam3') renderExam3();
+    if (state.currentView === 'exam25') renderExam25();
+  }
+
+  load();
+  renderStats();
+  switchView('learn');
+})();
+</script>
+</body>
 </html>
