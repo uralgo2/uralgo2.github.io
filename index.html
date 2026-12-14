@@ -135,7 +135,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
     <section class="view" id="view-settings">
       <div class="import-section">
         <h2 style="margin-bottom:10px;font-size:18px">Импорт вопросов</h2>
-        <p class="hint">Формат: <code>вопрос || ответ</code> — по одному на строку. Импорт заменяет все текущие вопросы. Числа в начале строки («1. », «1) ») отбрасываются.</p>
+        <p class="hint">Формат: <code>вопрос || ответ</code> — по одному на строку. Импорт заменяет текущие вопросы в этой сессии. В <code>localStorage</code> тексты вопросов и ответов не сохраняются — после перезагрузки страницы вернётся встроенный набор. Числа в начале строки («1. », «1) ») отбрасываются.</p>
         <textarea class="import" id="import-text" placeholder="Что такое фотосинтез? || Процесс преобразования световой энергии..."></textarea>
         <div class="row" style="margin-top:12px">
           <button class="btn btn-primary" onclick="doImport()">Импортировать</button>
@@ -146,7 +146,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
       </div>
       <div class="import-section">
         <h2 style="margin-bottom:10px;font-size:18px">Данные</h2>
-        <p class="hint">Всего вопросов: <b id="total-q">0</b>. Прогресс хранится в браузере (localStorage). Для переноса на другое устройство — экспорт/импорт JSON.</p>
+        <p class="hint">Всего вопросов: <b id="total-q">0</b>. В <code>localStorage</code> хранится только прогресс обучения — ключом является <b>текст вопроса</b> (вопросы и ответы там не лежат, они зашиты в коде страницы). Для переноса прогресса на другое устройство — экспорт/импорт JSON.</p>
         <button class="btn btn-ghost" onclick="resetProgress()">Сбросить прогресс</button>
       </div>
       <div class="import-section">
@@ -229,7 +229,6 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   const state = {
     questions: [],
     progress: {},
-    defaultsLoaded: false,
     currentView: 'learn',
     learnQueue: [], learnIndex: 0, learnFlipped: false, learnCounter: 0,
     reviewQueue: [], reviewIndex: 0, reviewFlipped: false, reviewForce: false,
@@ -237,38 +236,68 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
     exam25: null
   };
 
+  // Ключ прогресса — текст вопроса (без ведущих/хвостовых пробелов).
+  function qKey(q){
+    return String((q && q.q != null) ? q.q : q).trim();
+  }
+
   function load(){
+    let stored = null;
     try{
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw){
-        const d = JSON.parse(raw);
-        state.questions = d.questions || [];
-        state.progress = d.progress || {};
-        state.defaultsLoaded = !!d.defaults_loaded;
-      }
+      if (raw) stored = JSON.parse(raw);
     }catch(e){ console.error(e); }
-    if (!state.defaultsLoaded && state.questions.length === 0){
-      const t = Date.now();
-      state.questions = DEFAULT_QUESTIONS.map((x, i) => ({
-        id: 'q_'+t+'_'+i, q: x.q, a: x.a
-      }));
-      state.defaultsLoaded = true;
-      save();
+
+    const migrated = {};
+    let cleared = false;
+
+    if (stored && typeof stored === 'object'){
+      if (Array.isArray(stored.questions)){
+        // Старый формат: вопросы хранились в localStorage. Переносим прогресс по тексту вопроса.
+        stored.questions.forEach(oq => {
+          const oldP = stored.progress && stored.progress[oq.id];
+          if (oldP) migrated[qKey(oq)] = oldP;
+        });
+        if (stored.questions.length === 0 && stored.defaults_loaded) cleared = true;
+      } else if (stored.progress && typeof stored.progress === 'object'){
+        // Прогресс мог быть в формате q_def_N (предыдущая версия) — мигрируем в текст вопроса.
+        Object.keys(stored.progress).forEach(k => {
+          const m = k.match(/^q_def_(\d+)$/);
+          if (m){
+            const idx = parseInt(m[1], 10);
+            if (DEFAULT_QUESTIONS[idx]) migrated[DEFAULT_QUESTIONS[idx].q] = stored.progress[k];
+          } else {
+            // Новый формат: ключ — сам текст вопроса.
+            migrated[k] = stored.progress[k];
+          }
+        });
+        if (stored.cleared) cleared = true;
+      }
     }
-    state.questions.forEach(q => ensureProgress(q.id));
+
+    state.progress = migrated;
+
+    // Вопросы и ответы ВСЕГДА берём из кода (или пусто, если пользователь явно очистил).
+    // В localStorage их нет.
+    state.questions = cleared
+      ? []
+      : DEFAULT_QUESTIONS.map(x => ({ q: x.q, a: x.a }));
+
+    state.questions.forEach(q => ensureProgress(qKey(q)));
   }
+
   function save(){
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      questions: state.questions,
-      progress: state.progress,
-      defaults_loaded: !!state.defaultsLoaded
-    }));
+    // Сохраняем ТОЛЬКО прогресс. Ключи — тексты вопросов. Ни вопросов, ни ответов.
+    const data = { progress: state.progress };
+    if (state.questions.length === 0) data.cleared = true;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }
-  function ensureProgress(id){
-    if (!state.progress[id]){
-      state.progress[id] = {level:0,nextReview:0,lastSeen:0,reps:0,wrong:0};
+
+  function ensureProgress(key){
+    if (!state.progress[key]){
+      state.progress[key] = {level:0,nextReview:0,lastSeen:0,reps:0,wrong:0};
     }
-    return state.progress[id];
+    return state.progress[key];
   }
 
   const now = () => Date.now();
@@ -279,27 +308,27 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
     return m ? parseInt(m[1], 10) : 9999;
   }
 
-  function markLearned(id){
-    const p = ensureProgress(id);
+  function markLearned(key){
+    const p = ensureProgress(key);
     p.level = Math.max(1, p.level);
     p.reps++; p.lastSeen = now();
     p.nextReview = now() + LEVELS[p.level];
     save();
   }
-  function markLearning(id){
-    const p = ensureProgress(id);
+  function markLearning(key){
+    const p = ensureProgress(key);
     p.level = 0; p.wrong++; p.reps++; p.lastSeen = now(); p.nextReview = 0;
     save();
   }
-  function reviewCorrect(id){
-    const p = ensureProgress(id);
+  function reviewCorrect(key){
+    const p = ensureProgress(key);
     p.level = Math.min(p.level + 1, LEVELS.length - 1);
     p.reps++; p.lastSeen = now();
     p.nextReview = now() + LEVELS[p.level];
     save();
   }
-  function reviewWrong(id){
-    const p = ensureProgress(id);
+  function reviewWrong(key){
+    const p = ensureProgress(key);
     p.level = 1; p.wrong++; p.reps++; p.lastSeen = now();
     p.nextReview = now() + LEVELS[1];
     save();
@@ -308,7 +337,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   // Сортировка "по числу повторений" (меньше всего повторялись — первыми),
   // при равенстве — раньше созревшие для повторения.
   function compareByReps(a, b){
-    const pa = ensureProgress(a.id), pb = ensureProgress(b.id);
+    const pa = ensureProgress(qKey(a)), pb = ensureProgress(qKey(b));
     return (pa.reps - pb.reps) || (pa.nextReview - pb.nextReview);
   }
 
@@ -316,7 +345,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
     const total = state.questions.length;
     let learned = 0, due = 0, newCount = 0;
     state.questions.forEach(q => {
-      const p = ensureProgress(q.id);
+      const p = ensureProgress(qKey(q));
       if (p.level > 0) learned++;
       if (p.level > 0 && p.nextReview <= now()) due++;
       if (p.level === 0) newCount++;
@@ -349,15 +378,15 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
 
   // ---------- LEARN ----------
   function buildLearnQueue(){
-    const news = state.questions.filter(q => ensureProgress(q.id).level === 0);
+    const news = state.questions.filter(q => ensureProgress(qKey(q)).level === 0);
     news.sort((a, b) => questionNumber(a) - questionNumber(b));
     return news.map(q => ({type:'new', q}));
   }
   function pickDueReview(){
-    const inQueue = new Set(state.learnQueue.map(x => x.q.id));
+    const inQueue = new Set(state.learnQueue.map(x => qKey(x.q)));
     const due = state.questions.filter(q => {
-      const p = ensureProgress(q.id);
-      return p.level > 0 && p.nextReview <= now() && !inQueue.has(q.id);
+      const p = ensureProgress(qKey(q));
+      return p.level > 0 && p.nextReview <= now() && !inQueue.has(qKey(q));
     });
     if (due.length === 0) return null;
     due.sort(compareByReps);
@@ -447,21 +476,22 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   function learnAnswer(learned){
     const item = state.learnQueue[state.learnIndex];
     if (!item) return;
+    const key = qKey(item.q);
     if (item.type === 'new'){
-      if (learned) markLearned(item.q.id); else markLearning(item.q.id);
+      if (learned) markLearned(key); else markLearning(key);
       state.learnCounter++;
       if (state.learnCounter >= REVIEW_INTERVAL){
-  let added = 0;
-  while (added < REVIEWS_PER_CYCLE){
-    const r = pickDueReview();
-    if (!r) break;
-    state.learnQueue.splice(state.learnIndex + 1 + added, 0, r);
-    added++;
-  }
-  if (added > 0) state.learnCounter = 0;
-}
+        let added = 0;
+        while (added < REVIEWS_PER_CYCLE){
+          const r = pickDueReview();
+          if (!r) break;
+          state.learnQueue.splice(state.learnIndex + 1 + added, 0, r);
+          added++;
+        }
+        if (added > 0) state.learnCounter = 0;
+      }
     } else {
-      if (learned) reviewCorrect(item.q.id); else reviewWrong(item.q.id);
+      if (learned) reviewCorrect(key); else reviewWrong(key);
     }
     state.learnIndex++;
     state.learnFlipped = false;
@@ -471,7 +501,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   function skipLearn(){ state.learnIndex++; state.learnFlipped = false; renderLearn(); }
   function restartLearn(){ state.learnQueue = []; state.learnIndex = 0; state.learnFlipped = false; state.learnCounter = 0; renderLearn(); }
   function startImmediateReview(){
-    const learned = state.questions.filter(q => ensureProgress(q.id).level > 0);
+    const learned = state.questions.filter(q => ensureProgress(qKey(q)).level > 0);
     learned.sort(compareByReps);
     state.reviewQueue = learned;
     state.reviewIndex = 0;
@@ -483,7 +513,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   // ---------- REVIEW ----------
   function buildReviewQueue(){
     const due = state.questions.filter(q => {
-      const p = ensureProgress(q.id);
+      const p = ensureProgress(qKey(q));
       return p.level > 0 && p.nextReview <= now();
     });
     due.sort(compareByReps);
@@ -508,7 +538,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
       return;
     }
     const q = state.reviewQueue[state.reviewIndex];
-    const p = ensureProgress(q.id);
+    const p = ensureProgress(qKey(q));
     const lvl = Math.min(p.level, LEVELS.length - 1);
     el.innerHTML =
       '<div class="row"><span style="font-size:14px;color:var(--text-2)">Повторение ' +
@@ -544,7 +574,8 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   function reviewAnswer(ok){
     const q = state.reviewQueue[state.reviewIndex];
     if (!q) return;
-    if (ok) reviewCorrect(q.id); else reviewWrong(q.id);
+    const key = qKey(q);
+    if (ok) reviewCorrect(key); else reviewWrong(key);
     state.reviewIndex++;
     state.reviewFlipped = false;
     renderStats();
@@ -635,30 +666,29 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
       const q = line.slice(0, idx).trim();
       const a = line.slice(idx+2).trim();
       if (!q || !a){ errs.push('Строка '+(i+1)+': пусто'); return; }
-      qs.push({ id: 'q_'+Date.now()+'_'+i+'_'+Math.random().toString(36).slice(2,8), q, a });
+      qs.push({ q, a });
     });
     if (errs.length && !confirm('Ошибки:\n'+errs.slice(0,5).join('\n')+(errs.length>5?'\n...':'')+'\n\nВсё равно импортировать '+qs.length+'?')) return;
     if (!qs.length){ alert('Не найдено вопросов'); return; }
+    // Импорт заменяет набор только в текущей сессии; в localStorage вопросы не пишутся.
+    // Прогресс сохраняем по тексту — для новых вопросов он будет пустым.
     state.questions = qs;
-    state.progress = {};
-    state.defaultsLoaded = true;
-    qs.forEach(x => ensureProgress(x.id));
+    qs.forEach(x => ensureProgress(qKey(x)));
     save();
     resetSessions();
-    alert('Импортировано: '+qs.length);
+    alert('Импортировано: '+qs.length+'\n(Вопросы сохранены только до перезагрузки страницы — в localStorage они не пишутся.)');
     switchView('learn');
     renderAll();
   }
   function clearAll(){
     if (!confirm('Удалить все вопросы и прогресс?')) return;
     state.questions = []; state.progress = {};
-    state.defaultsLoaded = true;
     save(); resetSessions(); renderAll(); switchView('settings');
   }
   function resetProgress(){
     if (!confirm('Сбросить прогресс, оставив вопросы?')) return;
     state.progress = {};
-    state.questions.forEach(q => ensureProgress(q.id));
+    state.questions.forEach(q => ensureProgress(qKey(q)));
     save(); resetSessions(); renderAll();
   }
   function resetSessions(){
@@ -667,6 +697,8 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
     state.exam3 = null; state.exam25 = null;
   }
   function exportJSON(){
+    // Экспортируем и вопросы, и прогресс — это файл для переноса/бэкапа,
+    // а НЕ данные, которые хранятся в localStorage.
     const data = JSON.stringify({ questions: state.questions, progress: state.progress }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
