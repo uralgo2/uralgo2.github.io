@@ -288,7 +288,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   }
   function markLearning(id){
     const p = ensureProgress(id);
-    p.level = 0; p.wrong++; p.lastSeen = now(); p.nextReview = 0;
+    p.level = 0; p.wrong++; p.reps++; p.lastSeen = now(); p.nextReview = 0;
     save();
   }
   function reviewCorrect(id){
@@ -300,9 +300,16 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   }
   function reviewWrong(id){
     const p = ensureProgress(id);
-    p.level = 1; p.wrong++; p.lastSeen = now();
+    p.level = 1; p.wrong++; p.reps++; p.lastSeen = now();
     p.nextReview = now() + LEVELS[1];
     save();
+  }
+
+  // Сортировка "по числу повторений" (меньше всего повторялись — первыми),
+  // при равенстве — раньше созревшие для повторения.
+  function compareByReps(a, b){
+    const pa = ensureProgress(a.id), pb = ensureProgress(b.id);
+    return (pa.reps - pb.reps) || (pa.nextReview - pb.nextReview);
   }
 
   function computeStats(){
@@ -353,7 +360,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
       return p.level > 0 && p.nextReview <= now() && !inQueue.has(q.id);
     });
     if (due.length === 0) return null;
-    due.sort((a,b) => ensureProgress(a.id).nextReview - ensureProgress(b.id).nextReview);
+    due.sort(compareByReps);
     return {type:'review', q: due[0]};
   }
   function renderLearn(){
@@ -465,7 +472,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
   function restartLearn(){ state.learnQueue = []; state.learnIndex = 0; state.learnFlipped = false; state.learnCounter = 0; renderLearn(); }
   function startImmediateReview(){
     const learned = state.questions.filter(q => ensureProgress(q.id).level > 0);
-    shuffle(learned);
+    learned.sort(compareByReps);
     state.reviewQueue = learned;
     state.reviewIndex = 0;
     state.reviewFlipped = false;
@@ -479,7 +486,7 @@ code{background:var(--surface-2);padding:2px 6px;border-radius:4px;font-size:13p
       const p = ensureProgress(q.id);
       return p.level > 0 && p.nextReview <= now();
     });
-    due.sort((a,b) => ensureProgress(a.id).nextReview - ensureProgress(b.id).nextReview);
+    due.sort(compareByReps);
     return due;
   }
   function renderReview(){
